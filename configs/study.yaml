@@ -1,0 +1,74 @@
+# Study 1 configuration (pilot P1 section). Other sections are added by later steps.
+sporc:
+  hf_repo: blitt/SPoRC
+  repo_type: dataset
+  revision: d37755f5046d8fd46853e121982931b4db30388d   # pinned 2026-07 (last modified 2026-07-24); release version 1.1 per manifest.json
+  local_dir: data/sporc
+  downloaded_for_p1: [README files, manifest.json, metadata/*.parquet]   # no transcripts, turns or duckdb files
+p1:
+  window_start: "2020-05-01"        # week 0 starts here; 7-day bins, weeks 0..8
+  window_end: "2020-06-30"
+  min_host_words: 1000
+  min_weeks_pass: 5
+  pass_hosts: 300                   # fixed before seeing data
+  min_duration_seconds: 300
+  scripted_categories: [fiction, drama, stories for kids]
+cohort:
+  seed: 20240611                    # fixed before the draw; used for pilot cohort and audit draw
+  pilot_hosts: 50
+  pilot_min_episodes: 5
+  pilot_max_episodes: 7
+  week_rule: "per eligible week keep the episode with the earliest publication date; ties by smallest episode_id"
+  episode_choice: "n drawn uniformly from 5..7 (capped by the host's qualifying weeks); weeks taken evenly spaced across the host's qualifying weeks, first and last always included"
+  key_map: data/private/key_map.csv
+  pilot_exclusion: data/private/pilot_exclusion_list.csv
+audit:
+  n_links: 100
+  strata_quota: {high: 34, medium: 33, low: 33}
+  confidence_rule:
+    coverage_high: 0.8              # share of the show's in-window diarized episodes that list this host name
+    coverage_low: 0.5
+    host_word_share_high: 0.5       # median host_word_proportion over the host's eligible episodes
+    host_word_share_low: 0.25
+p4:                                 # fixed before any simulation or pilot fit (see header of src/exp1_variance.py)
+  recover_rel_tol: 0.10
+  zero_abs_tol_share: 0.05
+  ci_coverage_min: 0.90
+  drift_false_positive_max: 0.10
+  drift_power_min: 0.80
+  between_share_width_max: 0.30
+  features_needed: 8
+  sim_seed: 20261129
+  pilot_seed: 20261130
+  sim_reps: 200
+  sim_boot: 200
+  pilot_boot: 1000
+parallel:                           # author decision 2026-11-29: parallel workers allowed
+  workers: 6                        # author decision 29 Nov 2026: 6 (performance cores)
+  max_workers: 6                    # never exceed by default
+  min_free_gb: 4                    # pause starting new work below this much free memory
+setting_ladder:                     # author decision 29 Nov 2026, fixed before any results (research plan section 10)
+  category_field: primary_category  # SPoRC podcast_catalog
+  min_hosts_per_type: 10            # per category: >=10 solo hosts and >=10 guest hosts, each with >=3 weeks
+  min_weeks: 3
+  category_weight: n_hosts          # category differences averaged, weighted by hosts in the category
+  minutes_from: episode_start       # no introduction detector
+  skip_first_minutes: 3             # author decision 29 Nov 2026 (before results): Exp 3 main leaves out stretches with midpoint minute < 3 in every episode (solo and guest alike); curve from bin 1 (minutes 3-6), rise = plateau minus bin 1; all minutes = sensitivity
+  candor_aligned_start_bin: 1       # Exp 3 three-setting comparison only: CANDOR rise and plateau also from bin 1; Exp 2 main CANDOR result unchanged (bin 0)
+main:                               # main-study pipeline (Experiments 1 to 5); settings of pilot_v2/run_manifest.json except counts
+  seed: 20261210                    # same family as the pilot end-to-end run (per-task SeedSequence([seed, exp, crc32(...)]))
+  shuffles: 1000
+  bootstrap: 1000
+  exp1_bootstrap: 1000
+  max_bin: 10                       # 3-minute bins 0..10 = minutes 0 to 33
+  min_people_bin_candor: 20         # copied from pilot_v2/run_manifest.json settings
+  min_people_bin_sporc: 5
+  window_sizes: [250, 500, 1000]    # 250 minutes analyses, 500 Exp 1, 1000 sensitivity
+  # Author decision 29 Nov 2026: feature assent_rate (replaces backchannel_rate), CANDOR only; display name "assent words (yeah, okay, yes)".
+  # = assent words per 100 words of the stretch (the person's main-turn words; backchannel pieces stay excluded, windows unchanged; clarification 29 Nov 2026). Open word list after the LIWC Assent category of
+  # Lazarevic et al. 2020 (yes, yeah, okay/ok, agree). FIXED before any main-cohort value is read; never tuned on data. Matched on the lower-cased
+  # word token (spaCy tokenizer, punctuation dropped, so "OK." and "okay," match; hyphenated or multi-token forms such as "all right" or "mm-hmm" are not matched).
+  assent_words: ["yes", "yeah", "yea", "yep", "yup", "okay", "ok", "agree", "agreed", "alright"]   # quoted: unquoted yes is a YAML boolean
+  h1_low_contrast: [you_rate, adverb_rate]     # author decision 29 Nov 2026: kept as specified (the low-share side of the H1 contrast)
+candor:
+  raw_recognizer_glob: "data/candor/transcripts/*_raw/*.zip"   # the provider's raw recognizer archive; must match exactly one file (env STUDY1_CANDOR_RAW_ZIP overrides)
